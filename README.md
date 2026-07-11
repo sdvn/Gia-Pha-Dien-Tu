@@ -15,8 +15,7 @@
 - [Cấu trúc project](#-cấu-trúc-project)
 - [Cài đặt & chạy local](#-cài-đặt--chạy-local)
 - [Biến môi trường](#-biến-môi-trường)
-- [Database Setup](#-database-setup)
-- [Deploy lên Vercel](#-deploy-lên-vercel)
+- [Triển khai](#-triển-khai)
 - [Tái sử dụng cho dòng họ khác](#-tái-sử-dụng-cho-dòng-họ-khác)
 
 ---
@@ -77,7 +76,8 @@ Gia-Pha-Dien-Tu/
     ├── .env.local.example        # ← Copy thành .env.local
     ├── package.json
     ├── supabase/
-    │   └── database-setup.sql    # Toàn bộ schema + dữ liệu mẫu
+    │   ├── database-setup-v2.sql # Schema nền hiện tại
+    │   └── migrations/           # Migration chạy theo thứ tự thời gian
     └── src/
         ├── app/
         │   ├── (auth)/           # Login, Register, Forgot Password
@@ -153,29 +153,15 @@ Copy `frontend/.env.local.example` → `frontend/.env.local`:
 
 ---
 
-## 🗄 Database Setup
+## 🚀 Triển khai
 
-Với project Supabase mới, chạy schema đầy đủ trong **Supabase Dashboard → SQL Editor**:
+Quy trình production đầy đủ nằm trong [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), gồm:
 
-```
-frontend/supabase/database-setup-v2.sql
-```
-
-Sau đó chạy lần lượt các file trong `frontend/supabase/migrations/` theo tên thời gian. Migration mới nhất `202607110005_nullable_person_years.sql` cho phép chủ động xóa năm sinh/năm mất mà vẫn giữ đúng semantics cập nhật từng phần.
-
-File này tạo tất cả:
-
-| Bảng | Mô tả |
-|------|-------|
-| `people` | Thông tin thành viên (tên, đời, năm sinh/mất, liên lạc...) |
-| `families` | Quan hệ gia đình (cha, mẹ, danh sách con) |
-| `profiles` | User profiles (role: admin/viewer) + auto-create trigger |
-| `contributions` | Đề xuất chỉnh sửa (pending → approved/rejected) |
-| `comments` | Bình luận trên profile |
-
-Kèm theo **dữ liệu mẫu demo** (15 thành viên, 4 thế hệ) để test ngay.
-
-> ⚠️ Nhớ đổi email admin trong `database-setup.sql` (tìm `your-admin@example.com`).
+- Cấu hình biến môi trường và nguyên tắc bảo vệ service-role key.
+- Chạy `database-setup-v2.sql` và toàn bộ migration theo đúng thứ tự.
+- Tạo admin đầu tiên khi ứng dụng dùng đăng ký bằng mã mời.
+- Deploy Vercel với Root Directory `frontend`.
+- Checklist kiểm tra sau deploy, backup và rollback.
 
 ### ERD
 
@@ -191,20 +177,11 @@ erDiagram
 
 ---
 
-## 🌐 Deploy lên Vercel
-
-1. [vercel.com](https://vercel.com) → New Project → Import repo
-2. **Root Directory:** `frontend`
-3. Thêm 3 Environment Variables (giống `.env.local`)
-4. Deploy! Auto-deploy mỗi khi push lên `main`
-
----
-
 ## 🔄 Tái sử dụng cho dòng họ khác
 
 ### 1. Fork & Clone → npm install
-### 2. Tạo Supabase project → chạy `database-setup.sql`
-### 3. Đổi email admin trong SQL
+### 2. Tạo Supabase project → làm theo [hướng dẫn triển khai](docs/DEPLOYMENT.md)
+### 3. Đặt email admin đầu tiên trong `database-setup-v2.sql`
 ### 4. Cập nhật branding:
 
 | File | Thay đổi |
