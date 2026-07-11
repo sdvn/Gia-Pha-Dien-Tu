@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, User, Heart, Image, FileText, History, Lock, Phone, MapPin, Briefcase, GraduationCap, Tag, MessageCircle } from 'lucide-react';
+import { ArrowLeft, User, Heart, Image as ImageIcon, FileText, History, Lock, Phone, MapPin, Briefcase, GraduationCap, Tag, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +26,7 @@ export default function PersonProfilePage() {
                 const { supabase } = await import('@/lib/supabase');
                 const { data, error } = await supabase
                     .from('people')
-                    .select('*')
+                    .select('handle, display_name, gender, birth_year, death_year, generation, is_living, is_privacy_filtered, is_patrilineal, families, parent_families, hometown, occupation, education')
                     .eq('handle', handle)
                     .single();
                 if (!error && data) {
@@ -44,16 +43,13 @@ export default function PersonProfilePage() {
                         isPatrilineal: row.is_patrilineal as boolean,
                         families: (row.families as string[]) || [],
                         parentFamilies: (row.parent_families as string[]) || [],
-                        phone: row.phone as string | undefined,
-                        email: row.email as string | undefined,
-                        currentAddress: row.current_address as string | undefined,
                         hometown: row.hometown as string | undefined,
                         occupation: row.occupation as string | undefined,
                         education: row.education as string | undefined,
                         notes: row.notes as string | undefined,
                     } as PersonDetail);
                 }
-            } catch { /* ignore */ }
+            } catch (err) { console.error(`Failed to fetch person profile (${handle}):`, err); }
             setLoading(false);
         };
         fetchPerson();
@@ -126,7 +122,7 @@ export default function PersonProfilePage() {
                         <Heart className="h-3.5 w-3.5" /> Quan hệ
                     </TabsTrigger>
                     <TabsTrigger value="media" className="gap-1">
-                        <Image className="h-3.5 w-3.5" /> Tư liệu
+                        <ImageIcon className="h-3.5 w-3.5" /> Tư liệu
                     </TabsTrigger>
                     <TabsTrigger value="history" className="gap-1">
                         <History className="h-3.5 w-3.5" /> Lịch sử

@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Users, Search, Filter } from 'lucide-react';
+import { Users, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,7 +54,7 @@ export default function PeopleListPage() {
                         isPrivacyFiltered: row.is_privacy_filtered as boolean,
                     })));
                 }
-            } catch { /* ignore */ }
+            } catch (err) { console.error('Failed to fetch people list:', err); }
             setLoading(false);
         };
         fetchPeople();

@@ -62,7 +62,38 @@ export async function fetchFamilies(): Promise<TreeFamily[]> {
         console.error('Failed to fetch families:', error.message);
         return [];
     }
-    return (data || []).map(dbRowToTreeFamily);
+
+    const legacyFamilies = (data || []).map(dbRowToTreeFamily);
+    const [{ data: parents, error: parentError }, { data: children, error: childError }] = await Promise.all([
+        supabase.from('family_parents').select('family_handle, person_handle, parent_role'),
+        supabase.from('family_children').select('family_handle, person_handle, child_order').order('child_order'),
+    ]);
+
+    // Keep compatibility with databases before the normalized migration.
+    if (parentError || childError || !parents || !children) return legacyFamilies;
+
+    const parentMap = new Map<string, { fatherHandle?: string; motherHandle?: string }>();
+    for (const row of parents as Array<{ family_handle: string; person_handle: string; parent_role: string }>) {
+        const entry = parentMap.get(row.family_handle) ?? {};
+        if (row.parent_role === 'father') entry.fatherHandle = row.person_handle;
+        if (row.parent_role === 'mother') entry.motherHandle = row.person_handle;
+        parentMap.set(row.family_handle, entry);
+    }
+    const childMap = new Map<string, string[]>();
+    for (const row of children as Array<{ family_handle: string; person_handle: string }>) {
+        const list = childMap.get(row.family_handle) ?? [];
+        list.push(row.person_handle);
+        childMap.set(row.family_handle, list);
+    }
+    return legacyFamilies.map(family => {
+        const normalizedParents = parentMap.get(family.handle);
+        return {
+            ...family,
+            fatherHandle: normalizedParents?.fatherHandle,
+            motherHandle: normalizedParents?.motherHandle,
+            children: childMap.get(family.handle) ?? [],
+        };
+    });
 }
 
 /** Fetch both people and families in parallel */
@@ -90,42 +121,16 @@ export async function updateFamilyChildren(
 export async function moveChildToFamily(
     childHandle: string,
     fromFamilyHandle: string,
-    toFamilyHandle: string,
-    currentFamilies: TreeFamily[]
+    toFamilyHandle: string
 ): Promise<void> {
-    const fromFam = currentFamilies.find(f => f.handle === fromFamilyHandle);
-    const toFam = currentFamilies.find(f => f.handle === toFamilyHandle);
+    const { error: rpcError } = await supabase.rpc('move_child_transaction', {
+        p_child_handle: childHandle,
+        p_from_family_handle: fromFamilyHandle,
+        p_to_family_handle: toFamilyHandle,
+    });
+    if (!rpcError) return;
 
-    const updates: Promise<unknown>[] = [];
-
-    // Update families.children on both families
-    if (fromFam) {
-        updates.push(
-            updateFamilyChildren(fromFamilyHandle, fromFam.children.filter(ch => ch !== childHandle))
-        );
-    }
-    if (toFam) {
-        updates.push(
-            updateFamilyChildren(toFamilyHandle, [...toFam.children.filter(ch => ch !== childHandle), childHandle])
-        );
-    }
-
-    // Update people.parent_families on the child
-    const { data: personData } = await supabase
-        .from('people')
-        .select('parent_families')
-        .eq('handle', childHandle)
-        .single();
-
-    if (personData) {
-        const currentPF = (personData.parent_families as string[]) || [];
-        const newPF = [...currentPF.filter(pf => pf !== fromFamilyHandle), toFamilyHandle];
-        updates.push(
-            (async () => { await supabase.from('people').update({ parent_families: newPF, updated_at: new Date().toISOString() }).eq('handle', childHandle); })()
-        );
-    }
-
-    await Promise.all(updates);
+    throw new Error(`Transactional move_child RPC failed: ${rpcError.message}`);
 }
 
 /** Remove a child from a family */
@@ -159,6 +164,13 @@ export async function removeChildFromFamily(
     }
 
     await Promise.all(updates);
+}
+
+export async function removeChildTransaction(childHandle: string, familyHandle: string): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('remove_child_transaction', {
+        p_child_handle: childHandle, p_family_handle: familyHandle,
+    });
+    return { error: error?.message ?? null };
 }
 
 /** Update a person's isLiving status */
@@ -214,6 +226,24 @@ export async function updatePerson(
     if (error) console.error('Failed to update person:', error.message);
 }
 
+export async function updatePersonTransaction(handle: string, fields: {
+    displayName?: string; birthYear?: number | null; deathYear?: number | null; isLiving?: boolean;
+}): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('update_person_transaction', {
+        p_handle: handle, p_display_name: fields.displayName ?? null,
+        p_birth_year: fields.birthYear ?? null, p_death_year: fields.deathYear ?? null,
+        p_is_living: fields.isLiving ?? null,
+    });
+    return { error: error?.message ?? null };
+}
+
+export async function reorderChildrenTransaction(familyHandle: string, children: string[]): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('reorder_children_transaction', {
+        p_family_handle: familyHandle, p_children: children,
+    });
+    return { error: error?.message ?? null };
+}
+
 /** Add a new person to the tree */
 export async function addPerson(person: {
     handle: string;
@@ -223,6 +253,7 @@ export async function addPerson(person: {
     birthYear?: number | null;
     deathYear?: number | null;
     isLiving?: boolean;
+    isPatrilineal?: boolean;
     families?: string[];
     parentFamilies?: string[];
 }): Promise<{ error: string | null }> {
@@ -237,7 +268,7 @@ export async function addPerson(person: {
             death_year: person.deathYear || null,
             is_living: person.isLiving ?? true,
             is_privacy_filtered: false,
-            is_patrilineal: person.gender === 1,
+            is_patrilineal: person.isPatrilineal ?? (person.gender === 1),
             families: person.families || [],
             parent_families: person.parentFamilies || [],
         });
@@ -247,6 +278,32 @@ export async function addPerson(person: {
         return { error: error.message };
     }
     return { error: null };
+}
+
+export async function addChildTransaction(input: {
+    handle: string; displayName: string; gender: number; generation: number;
+    birthYear?: number | null; isPatrilineal: boolean; familyHandle: string;
+}): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('add_child_transaction', {
+        p_child_handle: input.handle, p_display_name: input.displayName,
+        p_gender: input.gender, p_generation: input.generation,
+        p_birth_year: input.birthYear ?? null, p_is_patrilineal: input.isPatrilineal,
+        p_family_handle: input.familyHandle,
+    });
+    return { error: error?.message ?? null };
+}
+
+export async function addSpouseTransaction(input: {
+    spouseHandle: string; spouseName: string; spouseGender: number;
+    generation: number; birthYear?: number | null; targetHandle: string; familyHandle: string;
+}): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('add_spouse_transaction', {
+        p_spouse_handle: input.spouseHandle, p_spouse_name: input.spouseName,
+        p_spouse_gender: input.spouseGender, p_generation: input.generation,
+        p_birth_year: input.birthYear ?? null, p_target_handle: input.targetHandle,
+        p_family_handle: input.familyHandle,
+    });
+    return { error: error?.message ?? null };
 }
 
 /** Delete a person from the tree */
@@ -261,6 +318,17 @@ export async function deletePerson(handle: string): Promise<{ error: string | nu
         return { error: error.message };
     }
     return { error: null };
+}
+
+/** Delete a person and clean family links first (admin editor flow) */
+export async function deletePersonCascade(
+    handle: string
+): Promise<{ error: string | null }> {
+    const { error: rpcError } = await supabase.rpc('delete_person_transaction', {
+        p_handle: handle,
+    });
+    if (!rpcError) return { error: null };
+    return { error: rpcError.message };
 }
 
 /** Add a new family */
@@ -284,4 +352,33 @@ export async function addFamily(family: {
         return { error: error.message };
     }
     return { error: null };
+}
+
+/** Append a family handle to a person.families array (if not already present) */
+export async function appendPersonFamily(handle: string, familyHandle: string): Promise<void> {
+    const { data, error } = await supabase
+        .from('people')
+        .select('families')
+        .eq('handle', handle)
+        .single();
+
+    if (error || !data) {
+        console.error('Failed to load person families:', error?.message);
+        return;
+    }
+
+    const current = (data.families as string[]) || [];
+    if (current.includes(familyHandle)) return;
+
+    const { error: updateError } = await supabase
+        .from('people')
+        .update({
+            families: [...current, familyHandle],
+            updated_at: new Date().toISOString(),
+        })
+        .eq('handle', handle);
+
+    if (updateError) {
+        console.error('Failed to append person family:', updateError.message);
+    }
 }

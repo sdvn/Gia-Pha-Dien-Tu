@@ -129,7 +129,7 @@ function CommentSection({ postId }: { postId: string }) {
         setLoading(false);
     }, [postId]);
 
-    useEffect(() => { fetchComments(); }, [fetchComments]);
+    useEffect(() => { void Promise.resolve().then(fetchComments); }, [fetchComments]);
 
     const handleSubmit = async () => {
         if (!newComment.trim() || !user) return;
@@ -275,7 +275,7 @@ export default function FeedPage() {
                 }
                 setPosts(data);
             }
-        } catch { /* ignore */ }
+        } catch (err) { console.error('Failed to fetch posts:', err); }
         finally { setLoading(false); }
     }, []);
 

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
-import { Printer, ArrowLeft, BookOpen, Eye, Palette, Check } from 'lucide-react';
+import { useEffect, useState, useRef, useCallback } from 'react';
+import { Printer, ArrowLeft, BookOpen, Eye, Palette, Check, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fetchTreeData } from '@/lib/supabase-data';
 import { generateBookData, type BookData, type BookPerson, type BookChapter } from '@/lib/book-generator';
@@ -56,6 +56,7 @@ export default function BookPage() {
     const [previewMode, setPreviewMode] = useState(false);
     const [theme, setTheme] = useState<ThemeKey>('amber');
     const [showThemePicker, setShowThemePicker] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
     const pagesRef = useRef<HTMLDivElement>(null);
 
     // Auto-scroll to top when entering preview mode
@@ -67,31 +68,32 @@ export default function BookPage() {
 
     const t = THEMES[theme];
 
-    useEffect(() => {
-        const fetchAndGenerate = async () => {
-            let people: TreeNode[] = [];
-            let families: TreeFamily[] = [];
-            try {
-                const treeData = await fetchTreeData();
-                if (treeData.people.length > 0) {
-                    people = treeData.people;
-                    families = treeData.families;
-                }
-            } catch { /* fallback */ }
-            // Fallback: use mock data when Supabase is not configured
-            if (people.length === 0) {
-                const { getMockTreeData } = await import('@/lib/mock-data');
-                const mock = getMockTreeData();
-                people = mock.people;
-                families = mock.families;
+    const reloadBookData = useCallback(async () => {
+        let people: TreeNode[] = [];
+        let families: TreeFamily[] = [];
+        try {
+            const treeData = await fetchTreeData();
+            if (treeData.people.length > 0) {
+                people = treeData.people;
+                families = treeData.families;
             }
-            const familyName = people.length > 0 ? (people[0].displayName?.split(' ').slice(0, 2).join(' ') || 'Dòng Họ') : 'Dòng Họ';
-            const data = generateBookData(people, families, familyName);
-            setBookData(data);
-            setLoading(false);
-        };
-        fetchAndGenerate();
+        } catch (err) { console.warn('Supabase unavailable for book data, falling back to mock:', err); }
+        // Fallback: use mock data when Supabase is not configured
+        if (people.length === 0) {
+            const { getMockTreeData } = await import('@/lib/mock-data');
+            const mock = getMockTreeData();
+            people = mock.people;
+            families = mock.families;
+        }
+        const familyName = people.length > 0 ? (people[0].displayName?.split(' ').slice(0, 2).join(' ') || 'Dòng Họ') : 'Dòng Họ';
+        const data = generateBookData(people, families, familyName);
+        setBookData(data);
+        setLoading(false);
     }, []);
+
+    useEffect(() => {
+        reloadBookData();
+    }, [reloadBookData]);
 
     if (loading) {
         return (
@@ -274,6 +276,21 @@ export default function BookPage() {
                             onClick={() => setPreviewMode(!previewMode)}>
                             <Eye className="w-3.5 h-3.5" />
                             <span className="hidden sm:inline text-xs">Xem trước</span>
+                        </Button>
+
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5"
+                            onClick={async () => {
+                                setRefreshing(true);
+                                await reloadBookData();
+                                setRefreshing(false);
+                            }}
+                            disabled={refreshing}
+                        >
+                            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                            <span className="hidden sm:inline text-xs">{refreshing ? 'Đang cập nhật' : 'Làm mới dữ liệu'}</span>
                         </Button>
 
                         {/* Print */}
@@ -602,7 +619,6 @@ function AppendixContent({ bookData, theme: t, startIdx, endIdx, showHeader }: {
     // Determine section boundaries
     const patriEnd = patrilineal.length;
     const showPatriHeader = start < patriEnd;
-    const showNgoaiHeader = end > patriEnd && start < allEntries.length;
 
     return (
         <>

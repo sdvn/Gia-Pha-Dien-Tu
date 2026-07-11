@@ -2,16 +2,14 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Contact, Search, MapPin, GitBranch, User } from 'lucide-react';
+import { Contact, Search, User } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabase';
 
 interface DirectoryMember {
     id: string;
-    email: string;
     display_name: string | null;
     avatar_url: string | null;
     role: string;
@@ -30,19 +28,18 @@ export default function DirectoryPage() {
         try {
             const { data } = await supabase
                 .from('profiles')
-                .select('*')
+                .select('id, display_name, avatar_url, role, status, created_at')
                 .eq('status', 'active')
                 .order('created_at', { ascending: true });
             if (data) setMembers(data);
-        } catch { /* ignore */ }
+        } catch (err) { console.error('Failed to fetch directory members:', err); }
         finally { setLoading(false); }
     }, []);
 
     useEffect(() => { fetchMembers(); }, [fetchMembers]);
 
     const filtered = members.filter(m =>
-        (m.display_name || '').toLowerCase().includes(search.toLowerCase()) ||
-        m.email.toLowerCase().includes(search.toLowerCase())
+        (m.display_name || '').toLowerCase().includes(search.toLowerCase())
     );
 
     const getRoleBadge = (role: string) => {
@@ -66,7 +63,7 @@ export default function DirectoryPage() {
 
             <div className="relative max-w-sm">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input placeholder="Tìm theo tên, email..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
+                <Input placeholder="Tìm theo tên..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
             </div>
 
             {loading ? (
@@ -90,8 +87,7 @@ export default function DirectoryPage() {
                                         <User className="h-5 w-5 text-primary" />
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <p className="font-medium truncate">{m.display_name || m.email.split('@')[0]}</p>
-                                        <p className="text-xs text-muted-foreground truncate">{m.email}</p>
+                                        <p className="font-medium truncate">{m.display_name || 'Thành viên'}</p>
                                     </div>
                                     {getRoleBadge(m.role)}
                                 </div>

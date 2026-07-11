@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, User, Mail, Calendar, Shield, Loader2 } from 'lucide-react';
+import { ArrowLeft, User, Calendar, Shield, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,12 +17,16 @@ export default function MemberDetailPage() {
     const fetchMember = useCallback(async () => {
         if (!params.id) return;
         setLoading(true);
-        const { data } = await supabase.from('profiles').select('*').eq('id', params.id).single();
+        const { data } = await supabase
+            .from('profiles')
+            .select('id, display_name, avatar_url, role, status, created_at')
+            .eq('id', params.id)
+            .single();
         if (data) setMember(data);
         setLoading(false);
     }, [params.id]);
 
-    useEffect(() => { fetchMember(); }, [fetchMember]);
+    useEffect(() => { void Promise.resolve().then(fetchMember); }, [fetchMember]);
 
     if (loading) return <div className="flex items-center justify-center h-48"><Loader2 className="h-8 w-8 animate-spin" /></div>;
     if (!member) return <div className="text-center py-12 text-muted-foreground">Không tìm thấy thành viên</div>;
@@ -37,10 +41,9 @@ export default function MemberDetailPage() {
                     <div className="h-20 w-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-2">
                         <User className="h-10 w-10 text-primary" />
                     </div>
-                    <CardTitle>{(member.display_name as string) || (member.email as string)?.split('@')[0]}</CardTitle>
+                    <CardTitle>{(member.display_name as string) || 'Thành viên'}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                    <div className="flex items-center gap-2 text-sm"><Mail className="h-4 w-4" />{member.email as string}</div>
                     <div className="flex items-center gap-2 text-sm"><Shield className="h-4 w-4" /><Badge variant="secondary">{(member.role as string)?.toUpperCase()}</Badge></div>
                     <div className="flex items-center gap-2 text-sm"><Calendar className="h-4 w-4" />Tham gia: {new Date(member.created_at as string).toLocaleDateString('vi-VN')}</div>
                 </CardContent>

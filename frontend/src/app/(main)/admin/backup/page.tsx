@@ -1,33 +1,22 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { Database, Download, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Database, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/auth-provider';
 
 export default function BackupPage() {
-    const { isAdmin } = useAuth();
+    useAuth();
     const [creating, setCreating] = useState(false);
     const [lastBackup, setLastBackup] = useState<string | null>(null);
 
     const createBackup = async () => {
         setCreating(true);
         try {
-            // Export all data from Supabase
-            const { data: people } = await supabase.from('people').select('*');
-            const { data: families } = await supabase.from('families').select('*');
-            const { data: profiles } = await supabase.from('profiles').select('*');
-
-            const backup = {
-                exported_at: new Date().toISOString(),
-                people: people || [],
-                families: families || [],
-                profiles: profiles || [],
-            };
+            const { data: backup, error } = await supabase.rpc('admin_export_data');
+            if (error || !backup) throw error || new Error('Không thể tạo backup.');
 
             // Download as JSON
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });

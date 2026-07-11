@@ -81,11 +81,9 @@ export default function AdminUsersPage() {
         setLoading(true);
         try {
             const { data, error } = await supabase
-                .from('profiles')
-                .select('*')
-                .order('created_at', { ascending: true });
-            if (!error && data) setUsers(data);
-        } catch { /* ignore */ }
+                .rpc('admin_list_profiles');
+            if (!error && data) setUsers(data as ProfileUser[]);
+        } catch (err) { console.error('Failed to fetch users:', err); }
         finally { setLoading(false); }
     }, []);
 
@@ -97,7 +95,7 @@ export default function AdminUsersPage() {
                 .select('*')
                 .order('created_at', { ascending: false });
             if (!error && data) setInvites(data);
-        } catch { /* ignore */ }
+        } catch (err) { console.error('Failed to fetch invite links:', err); }
     }, []);
 
     useEffect(() => {
@@ -136,9 +134,7 @@ export default function AdminUsersPage() {
     // Change user role
     const handleChangeRole = useCallback(async (userId: string, newRole: string) => {
         const { error } = await supabase
-            .from('profiles')
-            .update({ role: newRole })
-            .eq('id', userId);
+            .rpc('admin_set_profile_access', { target_user_id: userId, new_role: newRole });
         if (!error) {
             setUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole } : u));
         }
@@ -148,9 +144,7 @@ export default function AdminUsersPage() {
     const handleToggleStatus = useCallback(async (userId: string, currentStatus: string) => {
         const newStatus = currentStatus === 'active' ? 'suspended' : 'active';
         const { error } = await supabase
-            .from('profiles')
-            .update({ status: newStatus })
-            .eq('id', userId);
+            .rpc('admin_set_profile_access', { target_user_id: userId, new_status: newStatus });
         if (!error) {
             setUsers(prev => prev.map(u => u.id === userId ? { ...u, status: newStatus } : u));
         }

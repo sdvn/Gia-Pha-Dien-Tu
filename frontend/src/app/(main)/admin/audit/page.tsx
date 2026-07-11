@@ -31,7 +31,7 @@ export default function AuditLogPage() {
         setLoading(false);
     }, []);
 
-    useEffect(() => { fetchLogs(); }, [fetchLogs]);
+    useEffect(() => { void Promise.resolve().then(fetchLogs); }, [fetchLogs]);
 
     const filtered = logs.filter(l =>
         (l.action as string || '').toLowerCase().includes(search.toLowerCase()) ||

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { CalendarDays, MapPin, Clock, Users, ArrowLeft, Check, X, HelpCircle, Loader2 } from 'lucide-react';
+import { MapPin, Clock, Users, ArrowLeft, Check, X, HelpCircle, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -54,7 +54,7 @@ export default function EventDetailPage() {
                     if (mine) setMyRsvp(mine.status as string);
                 }
             }
-        } catch { /* ignore */ }
+        } catch (err) { console.error('Failed to fetch event details:', err); }
         finally { setLoading(false); }
     }, [params.id, user]);
 

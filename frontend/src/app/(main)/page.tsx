@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { TreePine, Users, Image, Activity, Newspaper, CalendarDays } from 'lucide-react';
+import { TreePine, Users, Image, Newspaper, CalendarDays } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabase';
@@ -30,7 +30,7 @@ export default function HomePage() {
                     counts[t] = count || 0;
                 }
                 setStats(counts as unknown as Stats);
-            } catch { /* ignore */ }
+            } catch (err) { console.error('Failed to fetch dashboard stats:', err); }
             finally { setLoading(false); }
         }
         fetchStats();

@@ -9,7 +9,6 @@ import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { supabase } from '@/lib/supabase';
 
 const registerSchema = z.object({
     email: z.string().email('Email không hợp lệ'),
@@ -47,60 +46,20 @@ function RegisterContent() {
             setError('');
             setLoading(true);
 
-            // Validate invite code against Supabase
-            const { data: invite, error: inviteErr } = await supabase
-                .from('invite_links')
-                .select('*')
-                .eq('code', inviteCode)
-                .single();
-
-            if (inviteErr || !invite) {
-                setError('Mã mời không hợp lệ hoặc đã hết hạn');
-                return;
-            }
-
-            if (invite.max_uses && invite.used_count >= invite.max_uses) {
-                setError('Mã mời đã hết lượt sử dụng');
-                return;
-            }
-
-            // Sign up via Supabase Auth
-            const { data: authData, error: authErr } = await supabase.auth.signUp({
-                email: data.email,
-                password: data.password,
-                options: {
-                    data: {
-                        display_name: data.displayName,
-                        invite_code: inviteCode,
-                    },
-                },
+            const response = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...data, inviteCode }),
             });
-
-            if (authErr) {
-                setError(authErr.message);
+            const result = await response.json() as { error?: string };
+            if (!response.ok) {
+                setError(result.error || 'Đăng ký thất bại. Vui lòng thử lại.');
                 return;
             }
 
-            // Increment invite used_count
-            await supabase
-                .from('invite_links')
-                .update({ used_count: (invite.used_count || 0) + 1 })
-                .eq('id', invite.id);
-
-            // Create profile
-            if (authData.user) {
-                await supabase.from('profiles').upsert({
-                    id: authData.user.id,
-                    email: data.email,
-                    display_name: data.displayName,
-                    role: invite.role || 'member',
-                    status: 'active',
-                });
-            }
-
-            router.push('/');
-        } catch (err: unknown) {
-            setError('Đăng ký thất bại. Vui lòng thử lại.');
+            router.push('/login');
+        } catch {
+            setError('Không kết nối được máy chủ đăng ký. Vui lòng thử lại.');
         } finally {
             setLoading(false);
         }

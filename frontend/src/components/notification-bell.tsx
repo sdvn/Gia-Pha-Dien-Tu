@@ -23,7 +23,7 @@ export function NotificationBell() {
                     .eq('user_id', user.id)
                     .eq('is_read', false);
                 setUnreadCount(count || 0);
-            } catch { /* ignore */ }
+            } catch (err) { console.error('Failed to fetch notification count:', err); }
         };
 
         fetchCount();

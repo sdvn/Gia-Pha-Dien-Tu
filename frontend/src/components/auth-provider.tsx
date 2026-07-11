@@ -4,13 +4,14 @@ import { createContext, useContext, useEffect, useState, useCallback, type React
 import { supabase } from '@/lib/supabase';
 import type { User, Session } from '@supabase/supabase-js';
 
-export type UserRole = 'admin' | 'member' | null;
+export type UserRole = 'admin' | 'editor' | 'archivist' | 'member' | 'guest' | 'viewer' | null;
 
 interface Profile {
     id: string;
     email: string;
     display_name: string | null;
     role: UserRole;
+    status?: 'active' | 'suspended' | 'invited' | 'disabled';
     person_handle: string | null;
     avatar_url: string | null;
 }
@@ -38,19 +39,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [profile, setProfile] = useState<Profile | null>(null);
     const [loading, setLoading] = useState(true);
 
-    const fetchProfile = useCallback(async (userId: string) => {
+    const fetchProfile = useCallback(async (userId: string, userEmail = '') => {
         try {
             const { data, error } = await supabase
                 .from('profiles')
-                .select('*')
+                .select('id, display_name, role, status, person_handle, avatar_url')
                 .eq('id', userId)
                 .maybeSingle();
             if (!error && data) {
-                setProfile(data as Profile);
+                setProfile({ ...data, email: userEmail } as Profile);
             } else {
                 setProfile(null);
             }
-        } catch {
+        } catch (err) {
+            console.error('Failed to fetch user profile:', err);
             setProfile(null);
         }
     }, []);
@@ -68,10 +70,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 id: u.id,
                 email: u.email || '',
                 display_name: u.user_metadata?.display_name || u.email?.split('@')[0] || '',
-                role: 'member',
             });
         }
-        await fetchProfile(u.id);
+        await fetchProfile(u.id, u.email || '');
     }, [fetchProfile]);
 
     useEffect(() => {
@@ -133,16 +134,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const refreshProfile = useCallback(async () => {
-        if (user) await fetchProfile(user.id);
+        if (user) await fetchProfile(user.id, user.email || '');
     }, [user, fetchProfile]);
 
-    const role = profile?.role ?? null;
+    const role = profile?.status === 'active' ? (profile?.role ?? null) : null;
 
     return (
         <AuthContext.Provider value={{
             user, session, profile, role, loading,
             isAdmin: role === 'admin',
-            isMember: role === 'member' || role === 'admin',
+            isMember: role === 'member' || role === 'editor' || role === 'archivist' || role === 'admin',
             isLoggedIn: !!user,
             signIn, signUp, signOut, refreshProfile,
         }}>

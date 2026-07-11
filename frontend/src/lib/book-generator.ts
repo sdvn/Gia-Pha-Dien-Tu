@@ -70,6 +70,36 @@ function formatYears(birth?: number, death?: number, isLiving?: boolean): string
     return `${birth}`;
 }
 
+function buildClanSet(people: TreeNode[], families: TreeFamily[]): Set<string> {
+    const clan = new Set<string>();
+    const familiesByFather = new Map<string, TreeFamily[]>();
+    for (const f of families) {
+        if (!f.fatherHandle) continue;
+        const list = familiesByFather.get(f.fatherHandle) ?? [];
+        list.push(f);
+        familiesByFather.set(f.fatherHandle, list);
+    }
+
+    const roots = people.filter(p => p.isPatrilineal && (p.parentFamilies?.length ?? 0) === 0);
+    const queue: string[] = roots.map(r => r.handle);
+    roots.forEach(r => clan.add(r.handle));
+
+    while (queue.length > 0) {
+        const fatherHandle = queue.shift()!;
+        const fams = familiesByFather.get(fatherHandle) ?? [];
+        for (const fam of fams) {
+            for (const ch of fam.children) {
+                if (!clan.has(ch)) {
+                    clan.add(ch);
+                    queue.push(ch);
+                }
+            }
+        }
+    }
+
+    return clan;
+}
+
 // ═══ Main Generator ═══
 
 export function generateBookData(
@@ -79,6 +109,7 @@ export function generateBookData(
 ): BookData {
     const personMap = new Map(people.map(p => [p.handle, p]));
     const familyMap = new Map(families.map(f => [f.handle, f]));
+    const clanSet = buildClanSet(people, families);
 
     // ── Step 1: Assign generations via BFS from roots ──
     const generations = new Map<string, number>();
@@ -129,9 +160,9 @@ export function generateBookData(
         genGroups.get(gen)!.push(p);
     }
 
-    // For each patrilineal person, build a BookPerson entry
+    // Only include clan members under strict patrilineal rule.
     for (const p of people) {
-        if (!p.isPatrilineal) continue;
+        if (!clanSet.has(p.handle)) continue;
 
         const gen = generations.get(p.handle) ?? 0;
 
@@ -153,9 +184,7 @@ export function generateBookData(
         }
 
         // Find spouse and children from families where this person is a parent
-        let spouseName: string | undefined;
-        let spouseYears: string | undefined;
-        let spouseNote: string | undefined;
+        const spouseDisplay: string[] = [];
         const children: BookPerson['children'] = [];
 
         for (const famId of p.families) {
@@ -167,9 +196,11 @@ export function generateBookData(
             if (spouseHandle) {
                 const spouse = personMap.get(spouseHandle);
                 if (spouse) {
-                    spouseName = spouse.displayName;
-                    spouseYears = formatYears(spouse.birthYear, spouse.deathYear, spouse.isLiving);
-                    if (!spouse.isPatrilineal) spouseNote = 'Ngoại tộc';
+                    const spouseYears = formatYears(spouse.birthYear, spouse.deathYear, spouse.isLiving);
+                    const spouseIsClan = clanSet.has(spouse.handle);
+                    spouseDisplay.push(
+                        `${spouse.displayName}${spouseYears ? ` (${spouseYears})` : ''}${spouseIsClan ? '' : ' [Ngoại tộc]'}`
+                    );
                 }
             }
 
@@ -178,10 +209,11 @@ export function generateBookData(
                 const childHandle = fam.children[i];
                 const child = personMap.get(childHandle);
                 if (child) {
+                    const childIsClan = clanSet.has(child.handle);
                     children.push({
                         name: child.displayName,
                         years: formatYears(child.birthYear, child.deathYear, child.isLiving),
-                        note: !child.isPatrilineal ? 'Ngoại tộc' : undefined,
+                        note: !childIsClan ? 'Ngoại tộc' : undefined,
                     });
                 }
             }
@@ -208,9 +240,9 @@ export function generateBookData(
             generation: gen,
             fatherName,
             motherName,
-            spouseName,
-            spouseYears,
-            spouseNote,
+            spouseName: spouseDisplay.length > 0 ? spouseDisplay.join('; ') : undefined,
+            spouseYears: undefined,
+            spouseNote: undefined,
             children,
             childIndex,
         });
@@ -235,15 +267,6 @@ export function generateBookData(
         });
     }
 
-    // ── Step 4: Build name index ──
-    const nameIndex = people
-        .map(p => ({
-            name: p.displayName,
-            generation: generations.get(p.handle) ?? 0,
-            isPatrilineal: p.isPatrilineal,
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-
     return {
         familyName,
         exportDate: new Date().toLocaleDateString('vi-VN', {
@@ -251,8 +274,14 @@ export function generateBookData(
         }),
         totalGenerations: maxGen + 1,
         totalMembers: people.length,
-        totalPatrilineal: people.filter(p => p.isPatrilineal).length,
+        totalPatrilineal: clanSet.size,
         chapters,
-        nameIndex,
+        nameIndex: people
+            .map(p => ({
+                name: p.displayName,
+                generation: generations.get(p.handle) ?? 0,
+                isPatrilineal: clanSet.has(p.handle),
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'vi')),
     };
 }

@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Check, X, Clock, MessageSquarePlus, ChevronDown, Filter } from 'lucide-react';
+import { Check, X, MessageSquarePlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/auth-provider';
@@ -49,7 +49,7 @@ export default function AdminEditsPage() {
             router.push('/tree');
             return;
         }
-        if (!authLoading && isAdmin) fetchContributions();
+        if (!authLoading && isAdmin) void Promise.resolve().then(fetchContributions);
     }, [authLoading, isAdmin, fetchContributions, router]);
 
     const handleAction = async (id: string, action: 'approved' | 'rejected') => {
