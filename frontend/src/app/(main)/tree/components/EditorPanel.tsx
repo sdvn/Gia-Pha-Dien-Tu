@@ -23,7 +23,7 @@ export interface EditorPanelProps {
     onMoveChild: (childHandle: string, fromFamily: string, toFamily: string) => void;
     onRemoveChild: (childHandle: string, familyHandle: string) => void;
     onToggleLiving: (handle: string, isLiving: boolean) => void;
-    onUpdatePerson: (handle: string, fields: Record<string, unknown>) => void;
+    onUpdatePerson: (handle: string, fields: Record<string, unknown>) => Promise<{ error: string | null }>;
     onAddWife: (fatherHandle: string, wifeName: string, wifeBirthYear?: number) => Promise<{ error: string | null }>;
     onAddHusband: (wifeHandle: string, husbandName: string, husbandBirthYear?: number) => Promise<{ error: string | null }>;
     onAddChild: (familyHandle: string, childName: string, childGender: number, childBirthYear?: number) => Promise<{ error: string | null }>;
@@ -47,6 +47,7 @@ export function EditorPanel({
     const [editDeathYear, setEditDeathYear] = useState('');
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
 
     // ── Parent search ──
     const [parentSearch, setParentSearch] = useState('');
@@ -88,6 +89,7 @@ export function EditorPanel({
             setEditBirthYear(person.birthYear?.toString() || '');
             setEditDeathYear(person.deathYear?.toString() || '');
             setDirty(false);
+            setSaveError('');
             setParentSearch('');
             setShowParentDropdown(false);
             setWifeName(''); setWifeBirthYear(''); setAddWifeError('');
@@ -163,13 +165,21 @@ export function EditorPanel({
     const handleSave = async () => {
         if (!person || !dirty) return;
         setSaving(true);
+        setSaveError('');
         const fields: Record<string, unknown> = {};
         if (editName !== person.displayName) fields.displayName = editName;
         const newBirth = editBirthYear ? parseInt(editBirthYear) : null;
         if (newBirth !== (person.birthYear ?? null)) fields.birthYear = newBirth;
         const newDeath = editDeathYear ? parseInt(editDeathYear) : null;
         if (newDeath !== (person.deathYear ?? null)) fields.deathYear = newDeath;
-        if (Object.keys(fields).length > 0) onUpdatePerson(person.handle, fields);
+        if (Object.keys(fields).length > 0) {
+            const result = await onUpdatePerson(person.handle, fields);
+            if (result.error) {
+                setSaveError(result.error);
+                setSaving(false);
+                return;
+            }
+        }
         setDirty(false);
         setSaving(false);
     };
@@ -292,6 +302,7 @@ export function EditorPanel({
                                 <Save className="h-3.5 w-3.5" />{saving ? 'Đang lưu...' : 'Lưu thay đổi → Supabase'}
                             </button>
                         )}
+                        {saveError && <p className="text-xs text-red-600" role="alert">Không thể lưu: {saveError}</p>}
                         {canDeletePerson && (
                             <button
                                 className="w-full flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium rounded bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-60"

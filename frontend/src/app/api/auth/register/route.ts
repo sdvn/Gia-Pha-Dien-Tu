@@ -24,6 +24,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Máy chủ chưa được cấu hình đăng ký.' }, { status: 503 });
     }
 
+    const { data: role, error: consumeError } = await admin.rpc('consume_invite', {
+        p_code: input.inviteCode,
+    });
+
+    if (consumeError || !role) {
+        return NextResponse.json({ error: 'Mã mời không hợp lệ, đã hết hạn hoặc hết lượt dùng.' }, { status: 400 });
+    }
+
     const { data: created, error: createError } = await admin.auth.admin.createUser({
         email: input.email,
         password: input.password,
@@ -32,16 +40,8 @@ export async function POST(request: NextRequest) {
     });
 
     if (createError || !created.user) {
-        return NextResponse.json({ error: createError?.message || 'Không thể tạo tài khoản.' }, { status: 400 });
-    }
-
-    const { data: role, error: consumeError } = await admin.rpc('consume_invite', {
-        p_code: input.inviteCode,
-    });
-
-    if (consumeError || !role) {
-        await admin.auth.admin.deleteUser(created.user.id);
-        return NextResponse.json({ error: 'Mã mời không hợp lệ, đã hết hạn hoặc hết lượt dùng.' }, { status: 400 });
+        await admin.rpc('release_invite', { p_code: input.inviteCode });
+        return NextResponse.json({ error: 'Không thể tạo tài khoản với thông tin đã cung cấp.' }, { status: 400 });
     }
 
     const { error: profileError } = await admin

@@ -43,8 +43,8 @@
 - Lịch sự kiện, tin tức, hình ảnh dòng họ
 
 ### 🔐 Auth & 🛡️ Admin Panel
-- Đăng ký / Đăng nhập (Supabase Auth)
-- Phân quyền: **Admin** (toàn quyền) vs **Viewer** (chỉ xem)
+- Đăng ký bằng mã mời / Đăng nhập (Supabase Auth)
+- Phân quyền: **Admin**, **Editor**, **Archivist**, **Member**, **Guest/Viewer**
 - Quản lý users, kiểm duyệt đóng góp, audit log, backup
 
 ### 💬 Đóng Góp & Bình Luận
@@ -116,14 +116,14 @@ Gia-Pha-Dien-Tu/
 ## 🚀 Cài đặt & chạy local
 
 ### Yêu cầu
-- **Node.js** ≥ 18
+- **Node.js** ≥ 20.9
 - Tài khoản **Supabase** (free tier OK)
 
 ### Setup
 
 ```bash
 # 1. Clone
-git clone https://github.com/0xAstroAlpha/Gia-Pha-Dien-Tu.git
+git clone https://github.com/sdvn/Gia-Pha-Dien-Tu.git
 cd Gia-Pha-Dien-Tu/frontend
 
 # 2. Install
@@ -155,11 +155,13 @@ Copy `frontend/.env.local.example` → `frontend/.env.local`:
 
 ## 🗄 Database Setup
 
-Chỉ cần chạy **1 file duy nhất** trong **Supabase Dashboard → SQL Editor**:
+Với project Supabase mới, chạy schema đầy đủ trong **Supabase Dashboard → SQL Editor**:
 
 ```
-frontend/supabase/database-setup.sql
+frontend/supabase/database-setup-v2.sql
 ```
+
+Sau đó chạy lần lượt các file trong `frontend/supabase/migrations/` theo tên thời gian. Migration mới nhất `202607110005_nullable_person_years.sql` cho phép chủ động xóa năm sinh/năm mất mà vẫn giữ đúng semantics cập nhật từng phần.
 
 File này tạo tất cả:
 

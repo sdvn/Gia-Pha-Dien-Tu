@@ -233,6 +233,8 @@ export async function updatePersonTransaction(handle: string, fields: {
         p_handle: handle, p_display_name: fields.displayName ?? null,
         p_birth_year: fields.birthYear ?? null, p_death_year: fields.deathYear ?? null,
         p_is_living: fields.isLiving ?? null,
+        p_update_birth_year: Object.prototype.hasOwnProperty.call(fields, 'birthYear'),
+        p_update_death_year: Object.prototype.hasOwnProperty.call(fields, 'deathYear'),
     });
     return { error: error?.message ?? null };
 }

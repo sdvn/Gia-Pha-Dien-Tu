@@ -470,17 +470,27 @@ export default function TreeViewPage() {
         supaUpdatePersonLiving(handle, isLiving);
     }, [setTreeData]);
 
-    const handleUpdatePerson = useCallback((handle: string, fields: Record<string, unknown>) => {
+    const handleUpdatePerson = useCallback(async (handle: string, fields: Record<string, unknown>): Promise<{ error: string | null }> => {
+        const previousPerson = treeData?.people.find(person => person.handle === handle);
         setTreeData(prev => {
             if (!prev) return null;
             return { ...prev, people: prev.people.map(p => p.handle === handle ? { ...p, ...fields } : p) };
         });
-        void supaUpdatePersonTransaction(handle, fields as {
+        const result = await supaUpdatePersonTransaction(handle, fields as {
             displayName?: string; birthYear?: number | null; deathYear?: number | null; isLiving?: boolean;
-        }).then(result => {
-            if (result.error) void refreshData();
         });
-    }, [setTreeData, refreshData]);
+        if (result.error) {
+            if (previousPerson) {
+                setTreeData(prev => prev ? {
+                    ...prev,
+                    people: prev.people.map(person => person.handle === handle ? previousPerson : person),
+                } : null);
+            } else {
+                await refreshData();
+            }
+        }
+        return result;
+    }, [treeData, setTreeData, refreshData]);
 
     const handleAddSpouse = useCallback(async (
         targetHandle: string,
